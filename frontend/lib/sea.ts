@@ -241,7 +241,7 @@ export class Sea {
     this.camera.position.set(0, 14, 185); // the first flight home starts far out at sea
     this.controls = new MapControls(this.camera, canvas);
     Object.assign(this.controls, {
-      enableDamping: true, dampingFactor: 0.07, minDistance: 8, maxDistance: 190,
+      enableDamping: true, dampingFactor: 0.07, minDistance: 8, maxDistance: 250,
       maxPolarAngle: 1.36, zoomSpeed: 1.1, autoRotateSpeed: 0.22, zoomToCursor: true,
     });
     this.controls.target.set(0, 0, 6);

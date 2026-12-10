@@ -9,6 +9,7 @@ import type { Query, Result, Song } from "@/lib/types";
 import { Next, Out, Pause, Play, Prev } from "./icons";
 import Playlist from "./Playlist";
 import SearchBox from "./SearchBox";
+import Volume from "./Volume";
 import Waveform from "./Waveform";
 import Wordmark from "./Wordmark";
 
@@ -55,6 +56,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [current, setCurrent] = useState<Song | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [, redraw] = useState(0);
 
   // ------------------------------------------------------------- asking
   const ask = useCallback((q: Query | null, how: "push" | "replace" | "none" = "push") => {
@@ -82,6 +84,7 @@ export default function App() {
     p.onChange = () => {
       setCurrent(p.song);
       setPlaying(p.playing);
+      redraw((n) => n + 1); // volume and mute
     };
     setPlayer(p);
     setWakingListener(setWaking);
@@ -210,6 +213,7 @@ export default function App() {
         player?.toggle();
       } else if (e.key === "ArrowRight") skip(1);
       else if (e.key === "ArrowLeft") skip(-1);
+      else if (e.key === "m" || e.key === "M") player?.toggleMute();
       else if (e.key === "Escape") ask(null);
     };
     addEventListener("keydown", onKey);
@@ -279,6 +283,7 @@ export default function App() {
             <small>{current.artist}</small>
           </div>
           <Waveform peaks={current.peaks} player={player} live seekable />
+          {player && <Volume player={player} />}
           <div className="transport">
             <button className="icon-btn" onClick={() => skip(-1)} aria-label="Previous"><Prev /></button>
             <button className="icon-btn main" onClick={() => player?.toggle()} aria-label={playing ? "Pause" : "Play"}>

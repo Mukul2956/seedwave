@@ -29,3 +29,10 @@ export const Sprout = ({ size = 18 }) => (
 export const Ripple = () => (
   <Svg><path d="M2 12c2.500-5 4.500-5 6.700 0s4.200 5 6.600 0 4.200-5 6.700 0" /></Svg>
 );
+export const Sound = ({ level }: { level: number }) => (
+  <Svg>
+    <path d="M4 9.5v5h3.5L12 18.500v-13L7.500 9.500z" fill="currentColor" />
+    {level === 0 ? <path d="m16 9.500 5 5m0-5-5 5" /> : <path d="M15.500 9a4.200 4.200 0 0 1 0 6" />}
+    {level > 0.5 && <path d="M18 6.500a7.800 7.800 0 0 1 0 11" />}
+  </Svg>
+);

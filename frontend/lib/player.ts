@@ -8,10 +8,15 @@ export class Player {
   onEnd: () => void = () => {};
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  private gain: GainNode | null = null;
+  volume = 0.7;
+  muted = false;
   private bins = new Uint8Array(256);
   private smooth: Levels = { bass: 0, mid: 0, treble: 0 };
 
   constructor() {
+    this.volume = Math.min(1, Math.max(0.02, Number(localStorage.getItem("volume")) || 0.7));
+    this.muted = localStorage.getItem("muted") === "yes";
     this.el = new Audio();
     this.el.crossOrigin = "anonymous"; // needed to read the samples
     this.el.preload = "auto";
@@ -59,7 +64,33 @@ export class Player {
     this.analyser.fftSize = 512;
     this.analyser.smoothingTimeConstant = 0.6;
     this.ctx.createMediaElementSource(this.el).connect(this.analyser);
-    this.analyser.connect(this.ctx.destination);
+    // Volume comes after the analyser, so turning it down does not flatten the sea.
+    this.gain = this.ctx.createGain();
+    this.analyser.connect(this.gain).connect(this.ctx.destination);
+    this.applyVolume(0);
+  }
+
+  setVolume(v: number) {
+    this.muted = v === 0;
+    if (v > 0) this.volume = v;
+    this.applyVolume();
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    // Dragging to zero leaves almost nothing behind, so come back loud enough to hear.
+    if (!this.muted) this.volume = Math.max(this.volume, 0.2);
+    this.applyVolume();
+  }
+
+  private applyVolume(fade = 0.03) {
+    localStorage.setItem("volume", String(this.volume));
+    localStorage.setItem("muted", this.muted ? "yes" : "no");
+    // Squared, because ears hear loudness on a curve: halfway should sound like half.
+    const level = this.muted ? 0 : this.volume ** 2;
+    if (fade) this.gain?.gain.setTargetAtTime(level, this.ctx!.currentTime, fade); // avoids a click
+    else if (this.gain) this.gain.gain.value = level;
+    this.onChange();
   }
 
   levels(): Levels {

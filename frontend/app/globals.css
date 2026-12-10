@@ -137,6 +137,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 .slider input { flex: 1; min-width: 0; accent-color: var(--accent); height: 24px; cursor: pointer; }
 .switch { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--hair); border-radius: 8px; overflow: hidden; }
 .switch button { padding: 8px; color: var(--dim); }
+.switch button:focus-visible { outline-offset: -4px; outline-color: currentColor; }
 .switch button[aria-pressed="true"] { background: var(--accent); color: var(--ink); font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .text-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 0; font-weight: 500; }
@@ -178,12 +179,14 @@ button:disabled { cursor: default; opacity: 0.5; }
 /* --------------------------------------------------------------- player */
 .player {
   position: absolute; z-index: 3; left: 24px; right: calc(var(--panel) + 24px); bottom: 22px; height: 76px; max-width: 900px;
-  display: grid; grid-template-columns: 76px minmax(120px, 220px) minmax(60px, 1fr) auto; align-items: center; gap: 18px; padding-right: 14px;
+  display: grid; grid-template-columns: 76px minmax(110px, 200px) minmax(60px, 1fr) auto auto; align-items: center; gap: 18px; padding-right: 14px;
   background: color-mix(in oklab, var(--ink-up) 80%, transparent); backdrop-filter: blur(18px);
   border: 1px solid var(--hair); border-radius: 10px; overflow: hidden; animation: rise 0.5s var(--ease);
 }
 .player img { width: 76px; height: 76px; object-fit: cover; }
 .player .wave { height: 44px; }
+.volume { display: flex; align-items: center; gap: 4px; }
+.volume input { width: 84px; height: 24px; accent-color: var(--accent); cursor: pointer; }
 .transport { display: flex; align-items: center; gap: 4px; }
 .transport .main { width: 46px; height: 46px; background: var(--paper); color: #0b0a0f; }
 .transport .main:hover { background: var(--accent); color: #0b0a0f; }
@@ -206,9 +209,9 @@ button:disabled { cursor: default; opacity: 0.5; }
   .track .wave { display: none; }
   .track-actions { position: static; opacity: 1; pointer-events: auto; gap: 0; }
   .player { left: 0; right: 0; bottom: 0; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
-    grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; border-radius: 0; border-width: 1px 0 0; background: var(--ink-up); }
+    grid-template-columns: 64px minmax(0, 1fr) auto auto; gap: 8px; border-radius: 0; border-width: 1px 0 0; background: var(--ink-up); }
   .player img { width: 64px; height: 64px; }
-  .player > .wave, .transport a { display: none; }
+  .player > .wave, .transport a, .volume input { display: none; } /* phones have volume buttons */
   .vibes button:nth-child(n + 3):not(:last-child) { display: none; }
 }
 
