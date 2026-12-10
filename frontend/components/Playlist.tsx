@@ -19,12 +19,15 @@ type Props = {
   onAdd: () => void;
   onRemoveSeed: (id: number) => void;
   onMode: (m: Mode) => void;
+  onAnyLanguage: (any: boolean) => void;
   onDiversity: (d: number) => void;
   onClose: () => void;
 };
 
 export default function Playlist(p: Props) {
   const { query, result } = p;
+  const language = result?.language;
+  const names = language?.names.join(" and ");
   const pair = query.kind === "seeds" && query.ids.length === 2;
 
   return (
@@ -63,6 +66,16 @@ export default function Playlist(p: Props) {
               <button aria-pressed={query.mode === "blend"} onClick={() => p.onMode("blend")} title="Songs that sound like both at once">Blend</button>
               <button aria-pressed={query.mode === "journey"} onClick={() => p.onMode("journey")} title="Songs that step from the first to the second">Journey</button>
             </div>
+          )}
+          {query.kind === "seeds" && language && (
+            language.only || query.anyLanguage ? (
+              <div className="switch" role="group" aria-label="Language of the songs">
+                <button aria-pressed={!query.anyLanguage} onClick={() => p.onAnyLanguage(false)}>{names} only</button>
+                <button aria-pressed={query.anyLanguage} onClick={() => p.onAnyLanguage(true)}>Any language</button>
+              </div>
+            ) : (
+              <p className="hint">There aren&apos;t enough {names} songs like this yet, so other languages are included.</p>
+            )
           )}
           {!(pair && query.kind === "seeds" && query.mode === "journey") && (
             <label className="slider">

@@ -1,60 +1,98 @@
 # How good are the matches?
 
-11,134 songs, 40 genres, 820 artists. Scored on 2,236 songs by 164 artists the projection never saw. Songs by the query's own artist never count as a match.
+34,406 songs, 41 genres, 3,684 artists. Scored on 9,067 songs by 795 artists the projection never saw. Songs by the query's own artist never count as a match.
+
+## By sound alone
 
 | | Same genre in top 10 | 95% interval | Same Apple genre in top 10 | Own artist in top 10 |
 |---|---|---|---|---|
-| Random songs | 2.4% | 2.2% to 2.6% | 4.3% |  |
-| CLAP as is | 40.6% | 37.2% to 44.0% | 32.3% | 16.4% |
-| CLAP + projection | 46.8% | 43.0% to 50.7% | 35.6% | 17.2% |
+| Random songs | 10.2% | 9.2% to 11.1% | 6.2% |  |
+| CLAP as is | 38.1% | 35.7% to 40.4% | 27.7% | 12.7% |
+| CLAP + projection | 40.8% | 38.4% to 43.3% | 29.3% | 14.6% |
+| CLAP + mood model + projection | 43.1% | 40.6% to 45.6% | 30.3% | 14.6% |
+| The app | 63.7% | 60.3% to 67.0% | 44.9% | 50.7% |
 
-The projection adds 6.2 points (95% interval 5.1 to 7.4).
+The last row beats CLAP by 25.6 points (95% interval 23.8 to 27.4).
+
+## Within the seed's language
+
+The app only suggests songs in the seed's language. Without that rule, this is how often it would stay there:
+
+| Language | Songs | Same language in top 10, no rule | Same genre in top 10, with the rule |
+|---|---|---|---|
+| English | 12,552 | 87% | 64% |
+| Hindi | 12,284 | 84% | 80% |
+| Tamil | 1,587 | 44% | 75% |
+| Telugu | 1,549 | 33% | 76% |
+| Punjabi | 1,523 | 43% | 72% |
+| Odia | 1,403 | 64% | 85% |
+| Spanish | 457 | 62% | 90% |
+| Japanese | 299 | 53% | 92% |
+| Korean | 294 | 81% | 84% |
+| Yoruba | 161 | 49% | 94% |
+
+## Mood
+
+Songs on albums like "Ultimate Bollywood Love Songs" have a known mood. For a Hindi one, this many of its 10 nearest Hindi songs of known mood share it:
+
+| | Devotional | Love | Party | Sad |
+|---|---|---|---|---|
+| Random songs | 56% | 28% | 7% | 10% |
+| CLAP as is | 75% | 57% | 52% | 21% |
+| CLAP + projection | 79% | 57% | 54% | 20% |
+| CLAP + mood model + projection | 83% | 60% | 55% | 21% |
+| The app | 89% | 80% | 67% | 33% |
+
+## Language of songs from outside the catalog
+
+Those get an estimate rather than Whisper. It agrees with Whisper on 84% of the held-out songs, 92% of the Hindi ones, 88% of the English ones, 56% of the Punjabi ones, 67% of the Tamil ones.
 
 ## By genre
 
-| Genre | CLAP as is | With projection | Most often mistaken for |
+| Genre | CLAP as is | The app | Most often mistaken for |
 |---|---|---|---|
-| Classical | 81% | 86% | Film Score, Jazz |
-| Afrobeats | 75% | 83% | Reggae, Latin |
-| Lo-fi | 77% | 81% | Jazz, Ambient |
-| Odia | 65% | 76% | Bollywood, Telugu |
-| Hip-Hop | 72% | 75% | Soul & Funk, Lo-fi |
-| Phonk | 54% | 68% | Dubstep & Bass, EDM |
-| Blues | 51% | 66% | Soul & Funk, Country |
-| Synthwave | 51% | 64% | Phonk, Techno |
-| Reggae | 61% | 62% | Soul & Funk, Latin |
-| Jazz | 52% | 58% | Classical, Soul & Funk |
-| Folk | 51% | 55% | Indie, Rock |
-| Trap | 47% | 54% | Drill, R&B |
-| Punk & Emo | 42% | 50% | Anime & J-Pop, Rock |
-| Punjabi | 36% | 50% | Bollywood, Ghazal & Sufi |
-| Techno | 40% | 49% | House, EDM |
-| Indian Classical | 40% | 48% | Ghazal & Sufi, Game OST |
-| K-Pop | 37% | 47% | EDM, Anime & J-Pop |
-| Anime & J-Pop | 38% | 46% | Punk & Emo, K-Pop |
-| Metal | 40% | 43% | Punk & Emo, Rock |
-| Ambient | 36% | 42% | Classical, Techno |
-| Dubstep & Bass | 35% | 42% | EDM, Drum & Bass |
-| Rock | 33% | 40% | Folk, Metal |
-| Country | 33% | 39% | Folk, Pop |
-| Indie | 29% | 38% | Folk, Pop |
-| Soul & Funk | 27% | 37% | Blues, Reggae |
-| EDM | 25% | 35% | Dubstep & Bass, Pop |
-| Drill | 35% | 34% | Trap, Afrobeats |
-| Indian Indie | 30% | 34% | Bollywood, K-Pop |
-| House | 37% | 33% | Techno, EDM |
-| R&B | 28% | 33% | Pop, Afrobeats |
-| Drum & Bass | 20% | 33% | Dubstep & Bass, House |
-| Bollywood | 31% | 32% | Odia, Ghazal & Sufi |
-| Film Score | 30% | 32% | Classical, Ambient |
-| Latin | 21% | 31% | Pop, Afrobeats |
-| Game OST | 30% | 29% | Film Score, Classical |
-| Ghazal & Sufi | 25% | 29% | Indian Classical, Telugu |
-| Pop | 21% | 25% | Indie, K-Pop |
-| Desi Hip-Hop | 27% | 24% | Punjabi, Drill |
-| Tamil | 16% | 16% | Bollywood, Ghazal & Sufi |
-| Telugu | 11% | 16% | Bollywood, Odia |
+| Lo-fi | 84% | 100% |  |
+| Afrobeats | 64% | 98% | Punjabi, R&B |
+| Techno | 58% | 98% | Ambient, Dubstep & Bass |
+| Classical | 66% | 96% | Film Score, Ambient |
+| Blues | 39% | 92% | Country, Rock |
+| Hip-Hop | 61% | 92% | Desi Hip-Hop, R&B |
+| Synthwave | 36% | 91% | Phonk, Ambient |
+| Phonk | 46% | 90% | Punk & Emo, House |
+| Punk & Emo | 49% | 89% | Rock, Metal |
+| K-Pop | 40% | 88% | Pop, EDM |
+| EDM | 62% | 84% | Pop, House |
+| Bollywood | 47% | 78% | Tamil, Telugu |
+| Ambient | 32% | 77% | Classical, Game OST |
+| Trap | 38% | 77% | Drill, R&B |
+| Indian Classical | 41% | 74% | Ghazal & Sufi, Bollywood |
+| Jazz | 41% | 74% | Pop, Soul & Funk |
+| Country | 36% | 72% | Folk, Pop |
+| Metal | 45% | 71% | Rock, Punk & Emo |
+| Reggae | 41% | 66% | Latin, EDM |
+| Ghazal & Sufi | 21% | 64% | Bollywood, Devotional |
+| Rock | 34% | 64% | Pop, Punk & Emo |
+| Drill | 48% | 64% | Trap, Hip-Hop |
+| Latin | 27% | 63% | Afrobeats, Desi Hip-Hop |
+| Devotional | 46% | 60% | Bollywood, Odia |
+| Desi Hip-Hop | 28% | 60% | Bollywood, Punjabi |
+| Film Score | 38% | 59% | Game OST, Ambient |
+| Folk | 29% | 58% | Country, Indian Indie |
+| Anime & J-Pop | 34% | 58% | Indian Indie, Punk & Emo |
+| Dubstep & Bass | 31% | 58% | EDM, Phonk |
+| Odia | 26% | 55% | Bollywood, Devotional |
+| Drum & Bass | 8% | 51% | EDM, Phonk |
+| Punjabi | 32% | 51% | Bollywood, Desi Hip-Hop |
+| Soul & Funk | 26% | 49% | Pop, Blues |
+| House | 17% | 48% | EDM, Techno |
+| Pop | 34% | 42% | Bollywood, Soul & Funk |
+| Tamil | 15% | 42% | Bollywood, Telugu |
+| Game OST | 12% | 39% | Film Score, Ambient |
+| Telugu | 14% | 35% | Bollywood, Tamil |
+| R&B | 22% | 34% | Pop, Trap |
+| Indie | 17% | 34% | Folk, Pop |
+| Indian Indie | 12% | 24% | Bollywood, Pop |
 
 ## Typing a genre name
 
-Searching for "<genre> music" returns that genre 27% of the time with plain CLAP text vectors, and 41% after subtracting the average prompt. Chance is 2%.
+Searching for "<genre> music" returns that genre 16% of the time with plain CLAP text vectors, and 28% after subtracting the average prompt. Chance is 2%.

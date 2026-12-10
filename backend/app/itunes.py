@@ -24,6 +24,7 @@ def to_song(x: dict) -> dict:
         album=x.get("collectionName", ""), cover=x.get("artworkUrl100", ""), preview=x["previewUrl"],
         link=x.get("trackViewUrl", ""), genre=None, year=int(x.get("releaseDate", "0")[:4] or 0),
         color="#c9c4b8", peaks=None, x=None, y=None,
+        language="", apple_genre=x.get("primaryGenreName", ""),
     )
 
 

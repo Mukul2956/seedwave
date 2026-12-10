@@ -56,11 +56,11 @@ export async function run(q: Query, signal: AbortSignal): Promise<Result> {
   if (q.kind === "vibe") {
     const r = await post<{ text: string; x: number; y: number; tracks: Song[] }>(
       "/vibe", { text: q.text, diversity: q.diversity }, signal);
-    return { seeds: [], tracks: r.tracks, mode: "blend", vibe: { text: r.text, x: r.x, y: r.y } };
+    return { seeds: [], tracks: r.tracks, mode: "blend", vibe: { text: r.text, x: r.x, y: r.y }, language: null };
   }
   const mode: Mode = q.ids.length === 2 ? q.mode : "blend";
-  const r = await post<{ seeds: Song[]; tracks: Song[] }>(
-    "/playlist", { seeds: q.ids, diversity: q.diversity, mode }, signal);
+  const r = await post<Pick<Result, "seeds" | "tracks" | "language">>(
+    "/playlist", { seeds: q.ids, diversity: q.diversity, mode, any_language: q.anyLanguage }, signal);
   return { ...r, mode, vibe: null };
 }
 

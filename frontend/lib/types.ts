@@ -32,7 +32,7 @@ export type Mode = "blend" | "journey";
 
 /** What the listener asked for. This is what the URL encodes. */
 export type Query =
-  | { kind: "seeds"; ids: number[]; mode: Mode; diversity: number }
+  | { kind: "seeds"; ids: number[]; mode: Mode; diversity: number; anyLanguage: boolean }
   | { kind: "vibe"; text: string; diversity: number };
 
 export type Result = {
@@ -40,6 +40,8 @@ export type Result = {
   tracks: Song[];
   mode: Mode;
   vibe: { text: string; x: number; y: number } | null;
+  /** The seeds' languages, and whether the playlist keeps to them. Null for songs without words. */
+  language: { names: string[]; only: boolean } | null;
 };
 
 export type Levels = { bass: number; mid: number; treble: number };

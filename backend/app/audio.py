@@ -8,9 +8,9 @@ SR = 48_000
 WINDOW = 10 * SR  # what CLAP listens to at once
 
 
-def decode(data: bytes) -> np.ndarray:
-    """Compressed audio bytes to mono float32 at 48 kHz."""
-    resampler = av.AudioResampler(format="flt", layout="mono", rate=SR)
+def decode(data: bytes, rate: int = SR) -> np.ndarray:
+    """Compressed audio bytes to mono float32."""
+    resampler = av.AudioResampler(format="flt", layout="mono", rate=rate)
     chunks = []
     with av.open(io.BytesIO(data)) as container:
         for frame in container.decode(audio=0):

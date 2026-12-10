@@ -9,8 +9,10 @@ import numpy as np
 import torch
 
 from app.ranking import unit
+from app.sound import features
 from eval.metrics import artist_recall, neighbours, precision
-from pipeline.embed import MODEL, MODELS
+from pipeline import dataset
+from pipeline.embed import MODELS
 from pipeline.harvest import DATA
 from pipeline.raw import load_raw
 
@@ -24,59 +26,49 @@ def holdout(genre, artist, share=0.2, seed=42) -> np.ndarray:
     return np.isin(artist, list(held))
 
 
-def lda(x, artist, dim, shrink) -> tuple[np.ndarray, np.ndarray]:
-    """Directions that differ between artists but stay put within one artist's songs."""
-    mean = x.mean(0)
-    x = x - mean
-    _, inv = np.unique(artist, return_inverse=True)
-    centers = np.stack([x[inv == i].mean(0) for i in range(inv.max() + 1)])
-    within = np.cov((x - centers[inv]).T)
-    within = (1 - shrink) * within + shrink * np.trace(within) / len(within) * np.eye(len(within))
-    val, vec = np.linalg.eigh(within)
-    white = vec / np.sqrt(val)
-    between = np.cov((centers @ white).T)
-    val, vec = np.linalg.eigh(between)
-    return mean, (white @ vec[:, ::-1][:, :dim]).astype(np.float32)
+def contrastive(x, genre, artist, theme, dim=256, steps=1500, artist_weight=0.5, genre_weight=0.5, theme_weight=0.5, keep=1.0, seed=0):
+    """A linear map trained so songs land near others by the same artist, in the same genre, and
+    of the same mood where we know it (theme is "" where we don't).
 
-
-def contrastive(x, genre, artist, dim=256, steps=1500, artist_weight=0.5, keep=1.0, seed=0):
-    """A linear map trained so songs land near others by the same artist and in the same genre.
-
-    `keep` pulls it towards leaving CLAP's own similarities alone.
+    `keep` pulls it towards leaving the input's own similarities alone.
     """
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    mean = x.mean(0)
-    X = torch.tensor(unit(x - mean), device=dev)
-    _, g = np.unique(genre, return_inverse=True)
-    _, a = np.unique(artist, return_inverse=True)
-    G, A = torch.tensor(g, device=dev), torch.tensor(a, device=dev)
-    by_artist = [np.flatnonzero(a == i) for i in range(a.max() + 1)]
-    _, _, v = torch.linalg.svd(X - X.mean(0), full_matrices=False)
-    W = v[:dim].T.clone().requires_grad_(True)
+    X = torch.tensor(x, device=dev)
+    A, G, T = (torch.tensor(np.unique(v, return_inverse=True)[1], device=dev) for v in (artist, genre, theme))
+    by_artist = [np.flatnonzero(artist == a) for a in np.unique(artist)]
+    by_theme = [np.flatnonzero(theme == t) for t in np.unique(theme) if t]
+    _, v = torch.linalg.eigh(torch.cov(X.T))
+    W = v.flip(1)[:, :dim].clone().requires_grad_(True)
     opt = torch.optim.AdamW([W], lr=1e-3, weight_decay=0.0)
 
-    def supcon(sim, same):
-        eye = torch.eye(len(sim), device=dev, dtype=torch.bool)
-        same = same & ~eye
-        logp = sim - torch.logsumexp(sim.masked_fill(eye, -1e9), 1, keepdim=True)
+    def supcon(sim, same, skip=None):
+        out = torch.eye(len(sim), device=dev, dtype=torch.bool)
+        if skip is not None:
+            out |= skip
+        same = same & ~out
+        logp = sim - torch.logsumexp(sim.masked_fill(out, -1e9), 1, keepdim=True)
         ok = same.any(1)
         return -((logp * same).sum(1)[ok] / same.sum(1)[ok]).mean()
 
+    pairs = lambda labels, idx: labels[idx][:, None] == labels[idx]
     for _ in range(steps):
         idx = np.concatenate([rng.choice(by_artist[i], min(3, len(by_artist[i])), replace=False)
                               for i in rng.choice(len(by_artist), min(250, len(by_artist)), replace=False)])
-        x_ = X[idx]
-        z = torch.nn.functional.normalize(x_ @ W, dim=1)
+        z = torch.nn.functional.normalize(X[idx] @ W, dim=1)
         sim = z @ z.T
-        loss = artist_weight * supcon(sim / 0.1, A[idx][:, None] == A[idx]) \
-            + (1 - artist_weight) * supcon(sim / 0.1, G[idx][:, None] == G[idx]) \
-            + keep * ((sim - x_ @ x_.T) ** 2).mean() * 10
+        loss = artist_weight * supcon(sim / 0.1, pairs(A, idx)) + genre_weight * supcon(sim / 0.1, pairs(G, idx)) \
+            + keep * ((sim - X[idx] @ X[idx].T) ** 2).mean() * 10
+        if theme_weight and by_theme:
+            idx = np.concatenate([rng.choice(m, min(60, len(m)), replace=False) for m in by_theme])
+            z = torch.nn.functional.normalize(X[idx] @ W, dim=1)
+            # Two songs by one artist would teach it the artist, not the mood.
+            loss = loss + theme_weight * supcon(z @ z.T / 0.1, pairs(T, idx), skip=pairs(A, idx))
         opt.zero_grad()
         loss.backward()
         opt.step()
-    return mean, W.detach().cpu().numpy()
+    return W.detach().cpu().numpy()
 
 
 def labels(rows):
@@ -107,17 +99,18 @@ def main():
         for name, x in vecs.items():
             bench.score(name, x)
 
-    rows, vecs = load_raw((MODEL,))
-    bench, x = Bench(rows), vecs[MODEL]
-    tr, genre, artist = ~bench.held, bench.genre, bench.artist
-    bench.score(MODEL, x)
-    bench.score("centred", x - x[tr].mean(0))
-    for dim, shrink in ((128, 0.1), (128, 0.3)):
-        mean, w = lda(x[tr], artist[tr], dim, shrink)
-        bench.score(f"lda {dim} dims, shrink {shrink}", (x - mean) @ w)
-    for aw, keep in ((0.0, 0.0), (0.2, 0.3), (0.5, 0.0), (0.5, 0.3), (0.5, 1.0), (0.8, 0.3), (1.0, 0.0)):
-        mean, w = contrastive(x[tr], genre[tr], artist[tr], artist_weight=aw, keep=keep)
-        bench.score(f"contrastive artist {aw}, keep {keep}", unit(x - mean) @ w)
+    d = dataset.load()
+    bench = Bench(d.rows)
+    tr = ~bench.held
+    c = dataset.centres(d, tr)
+    clap, effnet = unit(d.clap - c["clap_mean"]), unit(d.effnet - c["effnet_mean"])
+    both = features(d.clap, d.effnet, c)
+    for name, x in (("clap", clap), ("effnet", effnet), ("both", both)):
+        bench.score(name, x)
+        bench.score(f"{name}, projected", x @ contrastive(x[tr], d.genre[tr], d.artist[tr], d.theme[tr]))
+    for aw, gw, tw, keep in ((0.5, 0.5, 0, 1), (0.5, 0.5, 1, 1), (0.5, 1, 0.5, 1), (0.25, 1, 0.5, 1), (0.5, 0.5, 0.5, 0.3), (0.5, 0.5, 0.5, 3)):
+        w = contrastive(both[tr], d.genre[tr], d.artist[tr], d.theme[tr], artist_weight=aw, genre_weight=gw, theme_weight=tw, keep=keep)
+        bench.score(f"artist {aw}, genre {gw}, theme {tw}, keep {keep}", both @ w)
 
 
 if __name__ == "__main__":

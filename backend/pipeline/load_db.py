@@ -22,7 +22,7 @@ CREATE TABLE tracks (
     id bigint PRIMARY KEY,
     title text NOT NULL, artist text NOT NULL, lead text NOT NULL, album text,
     cover text, preview text NOT NULL, link text,
-    genre text, year int, color text, peaks smallint[],
+    genre text, language text, year int, color text, peaks smallint[],
     x real, y real,
     clap vector({clap}) NOT NULL,
     sound vector({sound}) NOT NULL,
@@ -34,7 +34,7 @@ CREATE INDEX ON tracks USING hnsw (clap vector_cosine_ops);
 CREATE INDEX ON tracks USING hnsw (sound vector_cosine_ops);
 CREATE INDEX ON tracks (lead);
 """
-COLS = ["id", "title", "artist", "lead", "album", "cover", "preview", "link", "genre", "year", "color", "peaks", "x", "y"]
+COLS = ["id", "title", "artist", "lead", "album", "cover", "preview", "link", "genre", "language", "year", "color", "peaks", "x", "y"]
 
 
 def main():
@@ -44,7 +44,7 @@ def main():
         conn.execute(SCHEMA.format(clap=vecs["clap"].shape[1], sound=vecs["sound"].shape[1]))
         register_vector(conn)
         with conn.cursor().copy(f"COPY tracks ({', '.join(COLS)}, clap, sound) FROM STDIN WITH (FORMAT BINARY)") as copy:
-            copy.set_types(["int8", "text", "text", "text", "text", "text", "text", "text", "text", "int4", "text",
+            copy.set_types(["int8", "text", "text", "text", "text", "text", "text", "text", "text", "text", "int4", "text",
                             "int2[]", "float4", "float4", "vector", "vector"])
             for s, c, v in zip(songs, vecs["clap"], vecs["sound"]):
                 copy.write_row([*(s.get(k) for k in COLS), c, v])

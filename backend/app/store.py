@@ -1,28 +1,34 @@
 """Vector search over the catalog, in Postgres (pgvector) or in memory.
 
 Both stores answer search(column, vector, n) with the n nearest songs as dicts carrying
-a cosine `score`, plus their vectors, optionally from some genres only. Two columns are searchable:
+a cosine `score`, plus their vectors, optionally from some genres or languages only. Two
+columns are searchable:
 
     clap   raw CLAP vectors, which share a space with text - used for vibe search
-    sound  CLAP vectors after the projection in data/projection.npz - song to song
+    sound  CLAP and mood vectors after the projection in data/projection.npz - song to song
+
+They are stored as 8-bit integers, a quarter of the size, which changes no result worth noticing.
 """
+import gzip
 import json
 from pathlib import Path
 
 import numpy as np
 
+from app.ranking import norm, unit
+
 DATA = Path(__file__).resolve().parents[1] / "data"
 FIELDS = ["id", "title", "artist", "lead", "album", "cover", "preview", "link", "genre",
-          "year", "color", "peaks", "x", "y"]
+          "language", "year", "color", "peaks", "x", "y"]
 
 
 def load_songs(data: Path = DATA) -> list[dict]:
-    return [json.loads(l) for l in (data / "songs.jsonl").read_text("utf8").splitlines()]
+    return [json.loads(l) for l in gzip.open(data / "songs.jsonl.gz", "rt", encoding="utf8")]
 
 
 def load_vectors(data: Path = DATA) -> dict[str, np.ndarray]:
     f = np.load(data / "index.npz")
-    return {k: f[k].astype(np.float32) for k in ("clap", "sound")}
+    return {k: unit(f[k].astype(np.float32)) for k in ("clap", "sound")}
 
 
 class MemoryStore:
@@ -31,7 +37,7 @@ class MemoryStore:
     def __init__(self, songs: list[dict], vectors: dict[str, np.ndarray]):
         self.songs, self.vectors = songs, vectors
         self.row = {s["id"]: i for i, s in enumerate(songs)}
-        self.genre = np.array([s["genre"] for s in songs])
+        self.tags = {k: np.array([s[k] for s in songs]) for k in ("genre", "language")}
 
     def count(self) -> int:
         return len(self.songs)
@@ -43,22 +49,24 @@ class MemoryStore:
     def vector(self, column: str, song_id: int) -> np.ndarray:
         return self.vectors[column][self.row[song_id]]
 
-    def search(self, column: str, vec: np.ndarray, n: int, genres: list[str] = []) -> tuple[list[dict], np.ndarray]:
+    def search(self, column: str, vec: np.ndarray, n: int, **only: list[str]) -> tuple[list[dict], np.ndarray]:
+        """`only` is genre=[...] or language=[...]; an empty list allows everything."""
         m = self.vectors[column]
         sims = m @ vec
-        if genres:
-            inside = np.isin(self.genre, genres)
-            sims = np.where(inside, sims, -2)
-            n = min(n, int(inside.sum()))
-        n = min(n, len(sims))
+        inside = np.ones(len(sims), bool)
+        for tag, values in only.items():
+            if values:
+                inside &= np.isin(self.tags[tag], values)
+        sims = np.where(inside, sims, -2)
+        n = min(n, int(inside.sum()))
+        if not n:
+            return [], m[:0]
         top = np.argpartition(-sims, n - 1)[:n]
         top = top[np.argsort(-sims[top])]
         hits = [{**{f: self.songs[i].get(f) for f in FIELDS}, "score": float(sims[i])} for i in top]
         return hits, m[top]
 
     def find(self, q: str, n: int) -> list[dict]:
-        from app.ranking import norm
-
         words = [norm(w) for w in q.split() if norm(w)]
         hits = []
         for s in self.songs:
@@ -105,14 +113,16 @@ class PgStore:
         v = self._rows(f"SELECT {column} AS v FROM tracks WHERE id = %s", (song_id,))[0]["v"]
         return v.to_numpy()
 
-    def search(self, column: str, vec: np.ndarray, n: int, genres: list[str] = []) -> tuple[list[dict], np.ndarray]:
-        assert column in ("clap", "sound")
+    def search(self, column: str, vec: np.ndarray, n: int, **only: list[str]) -> tuple[list[dict], np.ndarray]:
+        assert column in ("clap", "sound") and set(only) <= {"genre", "language"}
+        only = {tag: values for tag, values in only.items() if values}
+        where = " AND ".join(f"{tag} = ANY(%s)" for tag in only) or "true"
         rows = self._rows(
             f"SELECT {self.cols}, {column} AS v, 1 - ({column} <=> %s) AS score FROM tracks "
-            f"{'WHERE genre = ANY(%s) ' if genres else ''}ORDER BY {column} <=> %s LIMIT %s",
-            (vec, *([genres] if genres else []), vec, n),
+            f"WHERE {where} ORDER BY {column} <=> %s LIMIT %s",
+            (vec, *only.values(), vec, n),
         )
-        vecs = np.stack([r.pop("v").to_numpy() for r in rows])
+        vecs = np.array([r.pop("v").to_numpy() for r in rows], np.float32)
         return rows, vecs
 
     def find(self, q: str, n: int) -> list[dict]:

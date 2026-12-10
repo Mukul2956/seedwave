@@ -9,6 +9,8 @@ import requests
 from PIL import Image
 
 from app.audio import SR, decode, peaks
+from app.mood import SR as MOOD_SR
+from app.mood import Mood
 
 
 @cache
@@ -47,18 +49,25 @@ def cover_color(url: str) -> str:
     return best[1]
 
 
+@cache
+def mood() -> Mood:
+    return Mood()
+
+
 def load_one(row: dict):
+    """(row, 48 kHz wave for CLAP, 16 kHz wave for Whisper, features, mood vectors, error)"""
     try:
-        wave = decode(get(row["preview"]))
+        data = get(row["preview"])
+        wave, low = decode(data), decode(data, MOOD_SR)
         if len(wave) < 5 * SR:
             raise ValueError("clip too short")
         try:
             color = cover_color(row["cover"])
         except Exception:
             color = "#888888"
-        return row, wave, dict(
+        return row, wave, low, dict(
             id=row["id"], color=color, peaks=peaks(wave), bright=round(brightness(wave)),
             loud=round(float(np.sqrt(np.mean(wave**2))), 4),
-        ), None
+        ), mood().listen(low), None
     except Exception as e:
-        return row, None, None, f"{type(e).__name__}: {e}"
+        return row, None, None, None, None, f"{type(e).__name__}: {e}"

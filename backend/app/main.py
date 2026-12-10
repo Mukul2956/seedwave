@@ -7,13 +7,15 @@ from threading import Lock
 
 import numpy as np
 from dotenv import load_dotenv
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 
-from app import audio, itunes
-from app.ranking import POOL, norm, rerank, slerp, title_key, unit
+from app import audio, itunes, mood
+from app.language import NAMES, Guesser, named_in
+from app.ranking import POOL, SEARCH, norm, rerank, slerp, title_key, unit
+from app.sound import Ear
 from app.store import DATA, MemoryStore, PgStore, load_songs, load_vectors
 from app.vibe import find_genres
 
@@ -23,26 +25,31 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 class State:
     store = None
     clap = None
+    mood = None
+    ear = None
+    guesser = None
     projection: dict[str, np.ndarray] = {}
     aliases: dict[str, str] = {}
-    map_json = b""
 
 
 state = State()
-listening = Lock()  # one CLAP call at a time
+listening = Lock()  # one song at a time
 recent: OrderedDict[int, tuple[dict, np.ndarray]] = OrderedDict()  # seeds embedded on the fly
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from app.clap import Clap
+    from app.mood import Mood
 
     url = os.getenv("DATABASE_URL")
-    state.store = PgStore(url) if url else MemoryStore(load_songs(), load_vectors())
+    songs = load_songs()
+    state.store = PgStore(url) if url else MemoryStore(songs, load_vectors())
+    state.guesser = Guesser(songs, dict(np.load(DATA / "language.npz")))
     state.projection = dict(np.load(DATA / "projection.npz"))
+    state.ear = Ear(state.projection, dict(np.load(DATA / "artists.npz")))
     state.aliases = json.loads((DATA / "aliases.json").read_text("utf8"))
-    state.map_json = (DATA / "map.json").read_bytes()
-    state.clap = Clap()
+    state.clap, state.mood = Clap(), Mood()
     yield
 
 
@@ -63,17 +70,13 @@ class PlaylistIn(BaseModel):
     k: int = Field(10, ge=1, le=30)
     diversity: float = Field(0.3, ge=0, le=1)
     mode: str = Field("blend", pattern="^(blend|journey)$")
+    any_language: bool = False
 
 
 class VibeIn(BaseModel):
     text: str = Field(min_length=2, max_length=200)
     k: int = Field(10, ge=1, le=30)
     diversity: float = Field(0.3, ge=0, le=1)
-
-
-def to_sound(clap_vec: np.ndarray) -> np.ndarray:
-    p = state.projection
-    return unit((clap_vec - p["mean"]) @ p["matrix"]).astype(np.float32)
 
 
 def text_query(text: str) -> np.ndarray:
@@ -104,9 +107,11 @@ def resolve(song_id: int) -> tuple[dict, np.ndarray]:
         data = itunes.audio(song["preview"])
     except itunes.AppleBusy:
         raise HTTPException(503, "Apple's music search is busy. Try again in a minute.")
-    wave = audio.decode(data)
+    wave, low = audio.decode(data), audio.decode(data, mood.SR)
     with listening:
-        vec = to_sound(state.clap.embed_audio(wave))
+        heard = state.ear.features(state.clap.embed_audio(wave), state.mood.listen(low)["effnet"])
+    vec = state.ear.vector(heard, song)
+    song["language"] = state.guesser.guess(heard, song["artist"], song.pop("apple_genre"))
     song["peaks"] = audio.peaks(wave)
     song["x"], song["y"] = place(vec, "sound")
     recent[song_id] = ({**song, "in_catalog": False}, vec)
@@ -119,11 +124,6 @@ def resolve(song_id: int) -> tuple[dict, np.ndarray]:
 def health():
     return {"ok": True, "songs": state.store.count(), "model": state.clap.name,
             "store": type(state.store).__name__}
-
-
-@api.get("/map")
-def song_map():
-    return Response(state.map_json, media_type="application/json")
 
 
 @api.get("/search")
@@ -165,20 +165,44 @@ def playlist(body: PlaylistIn):
     ids = list(dict.fromkeys(body.seeds))
     resolved = [resolve(i) for i in ids]
     seeds, vecs = [r[0] for r in resolved], [r[1] for r in resolved]
-    if body.mode == "journey" and len(seeds) == 2:
-        tracks = journey(seeds, vecs[0], vecs[1], body.k)
-    else:
-        hits, cand = state.store.search("sound", unit(np.mean(vecs, 0)), POOL)
-        tracks = rerank(hits, cand, body.k, body.diversity, seeds)
-    return {"seeds": seeds, "tracks": tracks}
+
+    def find(languages: list[str]) -> list[dict]:
+        if body.mode == "journey" and len(seeds) == 2:
+            return journey(seeds, vecs[0], vecs[1], body.k, languages)
+        hits, cand = state.store.search("sound", unit(np.mean(vecs, 0)), SEARCH, language=languages)
+        return rerank(hits, cand, body.k, body.diversity, seeds)
+
+    languages = spoken(seeds)
+    tracks = find([] if body.any_language else languages)
+    only = bool(languages) and not body.any_language
+    if only and len(tracks) < body.k:  # a language we have too few songs in
+        have = {t["id"] for t in tracks}
+        only, tracks = False, tracks + [t for t in find([]) if t["id"] not in have][: body.k - len(tracks)]
+    names = list(dict.fromkeys(NAMES.get(s["language"].rstrip("~"), "") for s in seeds)) if languages else []
+    return {"seeds": seeds, "tracks": tracks, "language": {"names": names, "only": only} if all(names) and names else None}
 
 
-def journey(seeds: list[dict], a: np.ndarray, b: np.ndarray, k: int) -> list[dict]:
+def spoken(seeds: list[dict]) -> list[str]:
+    """Language tags a playlist may use: those of its seeds. Empty when a seed has no words."""
+    tags: set[str] = set()
+    for s in seeds:
+        code = s["language"].rstrip("~")
+        if not code:
+            return []
+        tags.add(code)
+        if code == "en":
+            tags |= {"en~", ""}  # so dance music can still have songs without words
+        elif s["language"] != code:
+            tags.add(code + "~")
+    return sorted(tags)
+
+
+def journey(seeds: list[dict], a: np.ndarray, b: np.ndarray, k: int, languages: list[str]) -> list[dict]:
     """k songs stepping from one seed's sound to the other's."""
     ids = {s["id"] for s in seeds}
     titles, per_artist, out = {title_key(s["title"]) for s in seeds}, {}, []
     for step in range(1, k + 1):
-        hits, _ = state.store.search("sound", slerp(a, b, step / (k + 1)).astype(np.float32), 40)
+        hits, _ = state.store.search("sound", slerp(a, b, step / (k + 1)).astype(np.float32), 40, language=languages)
         for h in hits:
             artist, title = norm(h["lead"]), title_key(h["title"])
             if h["id"] in ids or title in titles or per_artist.get(artist, 0) >= 2:
@@ -194,10 +218,13 @@ def journey(seeds: list[dict], a: np.ndarray, b: np.ndarray, k: int) -> list[dic
 @api.post("/vibe")
 def vibe(body: VibeIn):
     vec = text_query(body.text)
-    genres = find_genres(body.text, state.aliases)
-    # One genre is a small pond: a deep pool there would reach songs nothing like the words.
-    hits, cand = state.store.search("clap", vec, POOL // 2 if genres else POOL, genres)
-    tracks = rerank(hits, cand, body.k, body.diversity, [])
+    genres, languages = find_genres(body.text, state.aliases), named_in(body.text)
+    for only in ({"genre": genres, "language": languages}, {"language": languages}, {"genre": genres}, {}):
+        # One genre is a small pond: a deep pool there would reach songs nothing like the words.
+        hits, cand = state.store.search("clap", vec, SEARCH, **only)
+        if len(hits) >= body.k:
+            break
+    tracks = rerank(hits, cand, body.k, body.diversity, [], POOL // 2 if only.get("genre") else POOL)
     x, y = float(np.median([t["x"] for t in tracks])), float(np.median([t["y"] for t in tracks]))
     return {"text": body.text, "x": x, "y": y, "tracks": tracks}
 

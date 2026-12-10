@@ -5,10 +5,6 @@ def test_health(client):
     assert client.get("/health").json()["songs"] == 80
 
 
-def test_map(client):
-    assert client.get("/map").json() == {"id": []}
-
-
 def test_playlist_is_ranked_and_leaves_out_the_seed(client):
     r = client.post("/playlist", json={"seeds": [1000]}).json()
     scores = [t["score"] for t in r["tracks"]]

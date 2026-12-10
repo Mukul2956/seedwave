@@ -1,11 +1,14 @@
 """Turns a pool of nearest neighbours into a playlist."""
 import re
 import unicodedata
+from collections import Counter
 
 import numpy as np
 
-POOL = 60
-MAX_PER_ARTIST = 2
+SEARCH = 400  # songs looked at
+POOL = 40  # songs a playlist is picked from
+MAX_PER_ARTIST = 2  # as the first name on a song
+MAX_PER_CREDIT = 3  # anywhere on a song
 
 
 def norm(s: str) -> str:
@@ -27,33 +30,56 @@ def _rescale(a: np.ndarray) -> np.ndarray:
     return (a - lo) / (hi - lo) if hi > lo else np.zeros_like(a)
 
 
-def rerank(cands: list[dict], vecs: np.ndarray, k: int, diversity: float, seeds: list[dict]) -> list[dict]:
-    """Maximal marginal relevance, at most two songs per artist, no repeats of the seed.
+def split_artists(name: str) -> list[str]:
+    return [p.strip().casefold() for p in re.split(r",|&|\bfeat\.?|\bft\.?|\bx\b|\bwith\b", name) if p.strip()]
+
+
+def shortlist(cands: list[dict], seeds: list[dict], n: int) -> list[int]:
+    """The n closest that could share a playlist's pool: no repeats of a seed, and a few songs
+    per artist, or one with a long back catalog would fill the pool alone."""
+    seed_ids, seen = {s["id"] for s in seeds}, {title_key(s["title"]) for s in seeds}
+    per_artist: dict[str, int] = {}
+    out = []
+    for i, c in enumerate(cands):
+        artist, title = norm(c["lead"]), title_key(c["title"])
+        if c["id"] in seed_ids or title in seen or per_artist.get(artist, 0) > MAX_PER_ARTIST:
+            continue
+        per_artist[artist] = per_artist.get(artist, 0) + 1
+        seen.add(title)
+        out.append(i)
+        if len(out) == n:
+            break
+    return out
+
+
+def rerank(cands: list[dict], vecs: np.ndarray, k: int, diversity: float, seeds: list[dict],
+           pool: int = POOL) -> list[dict]:
+    """Maximal marginal relevance over the closest songs, with limits per artist.
 
     Both terms are rescaled within the pool: text-to-audio cosines sit far lower than
     audio-to-audio ones, so raw values would let the diversity term swamp vibe searches.
     """
-    banned = {title_key(s["title"]) for s in seeds}
-    seed_ids = {s["id"] for s in seeds}
-    if not cands:
+    keep = shortlist(cands, seeds, pool)
+    if not keep:
         return []
+    cands, vecs = [cands[i] for i in keep], vecs[keep]
     rel = _rescale(np.array([c["score"] for c in cands]))
     sims = _rescale(vecs @ vecs.T)
     lam = 1 - diversity
     chosen: list[int] = []
-    per_artist: dict[str, int] = {}
-    used_titles = set(banned)
-    open_ = [i for i, c in enumerate(cands) if c["id"] not in seed_ids]
+    leads: Counter[str] = Counter()
+    credits: Counter[str] = Counter()
+    open_ = list(range(len(cands)))
     while open_ and len(chosen) < k:
         crowd = sims[:, chosen].max(1) if chosen else np.zeros(len(cands))
         best = max(open_, key=lambda i: lam * rel[i] - diversity * crowd[i])
         open_.remove(best)
         c = cands[best]
-        artist, title = norm(c["lead"]), title_key(c["title"])
-        if per_artist.get(artist, 0) >= MAX_PER_ARTIST or title in used_titles:
+        lead, names = norm(c["lead"]), split_artists(c["artist"])
+        if leads[lead] >= MAX_PER_ARTIST or any(credits[a] >= MAX_PER_CREDIT for a in names):
             continue
-        per_artist[artist] = per_artist.get(artist, 0) + 1
-        used_titles.add(title)
+        leads[lead] += 1
+        credits.update(names)
         chosen.append(best)
     # MMR decides which songs make it; the list itself reads closest-first
     return sorted((cands[i] for i in chosen), key=lambda c: -c["score"])

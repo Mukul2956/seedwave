@@ -23,7 +23,7 @@ function readUrl(): Query | null {
   if (vibe) return { kind: "vibe", text: vibe, diversity };
   const ids = (p.get("seed") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 2);
   if (!ids.length) return null;
-  return { kind: "seeds", ids, mode: p.get("mode") === "journey" ? "journey" : "blend", diversity };
+  return { kind: "seeds", ids, mode: p.get("mode") === "journey" ? "journey" : "blend", diversity, anyLanguage: p.has("any") };
 }
 
 function toUrl(q: Query | null): string {
@@ -33,6 +33,7 @@ function toUrl(q: Query | null): string {
   else {
     p.set("seed", q.ids.join(","));
     if (q.mode === "journey") p.set("mode", "journey");
+    if (q.anyLanguage) p.set("any", "language");
   }
   if (q.diversity !== DEFAULT_DIVERSITY) p.set("variety", String(q.diversity));
   return "/?" + p.toString().replaceAll("%2C", ",");
@@ -75,7 +76,7 @@ export default function App() {
   }, []);
 
   const plant = useCallback((id: number) => {
-    ask({ kind: "seeds", ids: [id], mode: "blend", diversity: DEFAULT_DIVERSITY });
+    ask({ kind: "seeds", ids: [id], mode: "blend", diversity: DEFAULT_DIVERSITY, anyLanguage: false });
   }, [ask]);
 
   // ------------------------------------------------------------- set up
@@ -270,6 +271,7 @@ export default function App() {
           onAdd={() => (setAdding(true), inputRef.current?.focus())}
           onRemoveSeed={(id) => query.kind === "seeds" && ask({ ...query, ids: query.ids.filter((x) => x !== id), mode: "blend" })}
           onMode={(mode) => query.kind === "seeds" && ask({ ...query, mode }, "replace")}
+          onAnyLanguage={(anyLanguage) => query.kind === "seeds" && ask({ ...query, anyLanguage }, "replace")}
           onDiversity={(diversity) => ask({ ...query, diversity }, "replace")}
           onClose={() => ask(null)}
         />

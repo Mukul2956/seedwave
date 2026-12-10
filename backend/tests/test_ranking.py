@@ -5,7 +5,7 @@ from app.vibe import find_genres
 
 
 def cand(i, title, artist, score):
-    return dict(id=i, title=title, lead=artist, score=score)
+    return dict(id=i, title=title, lead=artist, artist=artist, score=score)
 
 
 def test_versions_of_a_song_share_a_key():
@@ -22,6 +22,12 @@ def test_other_versions_of_the_seed_are_dropped():
     out = rerank([cand(1, "Fatality (Slowed)", "a", .9), cand(2, "Other", "b", .8)], vecs, 5, 0,
                  [dict(id=9, title="FATALITY")])
     assert [c["id"] for c in out] == [2]
+
+
+def test_one_artist_cannot_crowd_out_the_rest():
+    cands = [cand(i, f"a{i}", "a", 1 - i / 100) for i in range(60)] + [cand(99, "b", "b", .1)]
+    out = rerank(cands, unit(np.random.default_rng(0).normal(size=(61, 4))), 10, 0.3, [])
+    assert [c["lead"] for c in out] == ["a", "a", "b"]
 
 
 def test_empty_pool():
