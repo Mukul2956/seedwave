@@ -1,0 +1,13 @@
+.env
+.env.local
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+.next/
+.vercel/
+data/*.log
+data/raw/
+data/sample/
+*.m4a
+*.mp3

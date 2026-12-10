@@ -1,0 +1,11 @@
+# What the API needs at run time. The pipeline adds requirements-pipeline.txt.
+torch
+transformers>=5,<6
+av
+numpy
+fastapi
+uvicorn[standard]
+httpx
+python-dotenv
+psycopg[binary,pool]
+pgvector
