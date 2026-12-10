@@ -57,4 +57,4 @@ The projection adds 6.2 points (95% interval 5.1 to 7.4).
 
 ## Typing a genre name
 
-Searching for "<genre> music" returns that genre 26% of the time with plain CLAP text vectors, and 36% after subtracting the average prompt. Chance is 2%.
+Searching for "<genre> music" returns that genre 27% of the time with plain CLAP text vectors, and 41% after subtracting the average prompt. Chance is 2%.

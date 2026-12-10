@@ -24,13 +24,13 @@ The projection adds 6.2 points (95% interval 5.1 to 7.4). Many of the 40 genres 
 ```mermaid
 flowchart LR
   subgraph offline [Built once]
-    A[iTunes Search API<br>30 s previews] --> B[CLAP<br>audio model] --> C[Trained<br>projection] --> D[(Postgres<br>pgvector)]
+    A[iTunes Search API<br>30 s previews] --> B[CLAP<br>audio model] --> C[Trained<br>projection] --> D[(Song<br>vectors)]
     C --> E[UMAP<br>2D map]
   end
   subgraph live [On each request]
     F[Next.js + three.js] --> G[FastAPI]
     G -- nearest songs --> D
-    G -- new song or text --> B
+    G -- new song or text --> S[CLAP<br>8-bit ONNX]
   end
   E --> F
 ```
@@ -47,7 +47,8 @@ Songs outside the catalog work too: Seedwave fetches the preview and listens to 
 
 - **The obvious model was broken.** `laion/larger_clap_music` is the checkpoint made for music. As loaded by transformers 5, it gives nearly the same vector for any text (cosine similarity 0.999) and scores 5% on audio, close to chance. Its sibling, `larger_clap_music_and_speech`, scores 31% on the same 1,200-song sample.
 - **The obvious data source was closed.** Deezer's free previews are blocked in India, so the catalog comes from Apple instead.
-- **Threads made it slower.** Audio decoding holds Python's global lock, so 12 threads took 4 s per clip instead of 0.2 s. Moving to processes took embedding from 2.5 to 7 songs a second.
+- **Threads made it slower, twice.** Audio decoding holds Python's global lock, so 12 threads took 4 s per clip instead of 0.2 s. Moving to processes took embedding from 2.5 to 7 songs a second. Then, on a one-CPU server, the model runtime started 12 threads and they fought over it: one thread takes 1 s, not 11.
+- **The model was too big to host for free.** Compressing it to 8 bits and dropping PyTorch brought the API under 500 MB. The audio vectors barely change (cosine similarity 0.999), so nothing had to be recomputed.
 
 ## Run it
 
@@ -58,7 +59,7 @@ You need Python 3.11, Node 22 and, for Postgres, Docker.
 cd backend
 python -m venv .venv && .venv/Scripts/activate     # macOS or Linux: source .venv/bin/activate
 pip install -r requirements-pipeline.txt
-uvicorn app.main:app
+uvicorn app.main:app                               # the first text search downloads CLAP, 127 MB
 
 # Web app, on http://localhost:3000
 cd frontend
@@ -82,6 +83,10 @@ pytest                         # add -m slow to test the real model
 
 To add a genre, add its artists to `pipeline/genres.py` and run the first three again. Finished work is skipped.
 </details>
+
+## Deploy
+
+Import the repo into [Vercel](https://vercel.com/new) and press Deploy. `vercel.json` sets up the site and the API as one project. No environment variables are needed.
 
 ## Data
 

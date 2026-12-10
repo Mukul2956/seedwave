@@ -1,6 +1,6 @@
 import type { Mode, Query, Result, Song } from "./types";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === "production" ? "/api" : "http://localhost:8000/api");
 
 /** The message is written for the listener and shown as is. */
 export class ApiError extends Error {}
@@ -15,8 +15,8 @@ const wait = (ms: number, signal?: AbortSignal | null) =>
   });
 
 /**
- * The free host sleeps when idle and takes about a minute to come back. Until it does,
- * requests fail or get a non-JSON error page, so those are retried; real errors are not.
+ * The host starts the API on demand. If it is slow to come up, requests fail or get a
+ * non-JSON error page, so those are retried; real errors are not.
  */
 async function call<T>(path: string, init: RequestInit & { patient?: boolean } = {}): Promise<T> {
   const { patient = true, ...rest } = init;

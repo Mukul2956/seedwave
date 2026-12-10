@@ -7,7 +7,7 @@ from threading import Lock
 
 import numpy as np
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
@@ -29,7 +29,7 @@ class State:
 
 
 state = State()
-gpu = Lock()  # one CLAP call at a time
+listening = Lock()  # one CLAP call at a time
 recent: OrderedDict[int, tuple[dict, np.ndarray]] = OrderedDict()  # seeds embedded on the fly
 
 
@@ -42,8 +42,7 @@ async def lifespan(app: FastAPI):
     state.projection = dict(np.load(DATA / "projection.npz"))
     state.aliases = json.loads((DATA / "aliases.json").read_text("utf8"))
     state.map_json = (DATA / "map.json").read_bytes()
-    state.clap = Clap(str(state.projection["model"]))
-    state.clap.embed_text(["warm up"])
+    state.clap = Clap()
     yield
 
 
@@ -51,10 +50,12 @@ app = FastAPI(title="Seedwave", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=2000)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", *filter(None, os.getenv("FRONTEND_ORIGIN", "").split(","))],
+    allow_origins=["http://localhost:3000"],  # deployed, the site and the API share a domain
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+api = APIRouter(prefix="/api")
 
 
 class PlaylistIn(BaseModel):
@@ -77,8 +78,8 @@ def to_sound(clap_vec: np.ndarray) -> np.ndarray:
 
 def text_query(text: str) -> np.ndarray:
     """Subtracting the average prompt removes songs that match any text at all."""
-    with gpu:
-        v = state.clap.embed_text([text])[0]
+    with listening:
+        v = state.clap.embed_text(text)
     return unit(v - state.projection["text_mean"]).astype(np.float32)
 
 
@@ -104,8 +105,8 @@ def resolve(song_id: int) -> tuple[dict, np.ndarray]:
     except itunes.AppleBusy:
         raise HTTPException(503, "Apple's music search is busy. Try again in a minute.")
     wave = audio.decode(data)
-    with gpu:
-        vec = to_sound(state.clap.embed_audio([wave])[0])
+    with listening:
+        vec = to_sound(state.clap.embed_audio(wave))
     song["peaks"] = audio.peaks(wave)
     song["x"], song["y"] = place(vec, "sound")
     recent[song_id] = ({**song, "in_catalog": False}, vec)
@@ -114,18 +115,18 @@ def resolve(song_id: int) -> tuple[dict, np.ndarray]:
     return recent[song_id]
 
 
-@app.get("/health")
+@api.get("/health")
 def health():
     return {"ok": True, "songs": state.store.count(), "model": state.clap.name,
             "store": type(state.store).__name__}
 
 
-@app.get("/map")
+@api.get("/map")
 def song_map():
     return Response(state.map_json, media_type="application/json")
 
 
-@app.get("/search")
+@api.get("/search")
 def search(q: str = Query(min_length=1, max_length=100), n: int = Query(8, ge=1, le=20)):
     found = [{**s, "in_catalog": True} for s in state.store.find(q, n)]
     try:
@@ -141,12 +142,12 @@ def search(q: str = Query(min_length=1, max_length=100), n: int = Query(8, ge=1,
     return found[: n + 6]
 
 
-@app.get("/song/{song_id}")
+@api.get("/song/{song_id}")
 def song(song_id: int):
     return resolve(song_id)[0]
 
 
-@app.get("/preview/{song_id}")
+@api.get("/preview/{song_id}")
 def preview(song_id: int):
     s = state.store.get(song_id)
     if not s:
@@ -159,7 +160,7 @@ def preview(song_id: int):
     return {"url": s["preview"]}
 
 
-@app.post("/playlist")
+@api.post("/playlist")
 def playlist(body: PlaylistIn):
     ids = list(dict.fromkeys(body.seeds))
     resolved = [resolve(i) for i in ids]
@@ -190,7 +191,7 @@ def journey(seeds: list[dict], a: np.ndarray, b: np.ndarray, k: int) -> list[dic
     return out
 
 
-@app.post("/vibe")
+@api.post("/vibe")
 def vibe(body: VibeIn):
     vec = text_query(body.text)
     genres = find_genres(body.text, state.aliases)
@@ -199,3 +200,6 @@ def vibe(body: VibeIn):
     tracks = rerank(hits, cand, body.k, body.diversity, [])
     x, y = float(np.median([t["x"] for t in tracks])), float(np.median([t["y"] for t in tracks]))
     return {"text": body.text, "x": x, "y": y, "tracks": tracks}
+
+
+app.include_router(api)

@@ -17,7 +17,7 @@ from tqdm import tqdm
 
 from pipeline.genres import GENRES, artists
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+DATA = Path(__file__).resolve().parents[1] / "data"
 CATALOG, STATE = DATA / "catalog.jsonl", DATA / "harvest_state.json"
 PER_ARTIST = 14
 PACE = 3.1  # seconds between requests

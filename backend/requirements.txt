@@ -1,11 +1,8 @@
-# What the API needs at run time. The pipeline adds requirements-pipeline.txt.
-torch
-transformers>=5,<6
-av
-numpy
+# What the API needs at run time, kept small because it all ships to the host.
 fastapi
-uvicorn[standard]
 httpx
+numpy
+av
+onnxruntime
+tokenizers
 python-dotenv
-psycopg[binary,pool]
-pgvector

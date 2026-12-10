@@ -296,7 +296,7 @@ export default function App() {
       )}
 
       <div className="notices" role="status">
-        {waking && <p>Waking the music server. This takes about a minute.</p>}
+        {waking && <p>Starting the music server. This can take a minute.</p>}
         {error && <p className="bad">{error} <button className="link" onClick={() => setError("")}>Dismiss</button></p>}
       </div>
     </main>

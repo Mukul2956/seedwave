@@ -21,11 +21,11 @@ OUTSIDE = {"trackId": 77, "trackName": "Elsewhere", "artistName": "Somebody", "p
 class FakeClap:
     name = "fake"
 
-    def embed_text(self, texts):
-        return unit(np.ones((len(texts), DIM), dtype=np.float32))
+    def embed_text(self, text):
+        return unit(np.ones(DIM, dtype=np.float32))
 
-    def embed_audio(self, waves):
-        return unit(np.ones((len(waves), DIM), dtype=np.float32))
+    def embed_audio(self, wave):
+        return unit(np.ones(DIM, dtype=np.float32))
 
 
 @pytest.fixture
@@ -58,4 +58,4 @@ def client(apple):
     s.aliases = {"jazz": "jazz"}
     s.map_json = b'{"id":[]}'
     main.recent.clear()
-    return TestClient(main.app)  # no `with`: the real model must not load
+    return TestClient(main.app, base_url="http://testserver/api")  # no `with`: the real model must not load

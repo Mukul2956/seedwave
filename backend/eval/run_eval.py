@@ -16,7 +16,7 @@ from app.ranking import unit
 from eval.compare_models import contrastive, holdout
 from eval.metrics import artist_recall, neighbours, precision
 from pipeline.build import HEAD, MOODS, THINGS
-from pipeline.embed import MODEL, MODELS
+from pipeline.embed import MODEL
 from pipeline.genres import GENRES
 from pipeline.raw import load_raw
 
@@ -76,9 +76,10 @@ def main():
         wrong = Counter(x for x in genre[best[genre[held] == g]].ravel() if x != g).most_common(2)
         md.append(f"| {GENRES[g]['name']} | {a:.0%} | {b:.0%} | {', '.join(GENRES[w]['name'] for w, _ in wrong)} |")
 
-    model = Clap(MODELS[MODEL])
-    text_mean = model.embed_text([f"{m} {t}" for m in MOODS for t in THINGS] + [f"{g['name']} music" for g in GENRES.values()]).mean(0)
-    asked = model.embed_text([f"{GENRES[g]['name']} music" for g in GENRES])
+    model = Clap()
+    prompts = [f"{m} {t}" for m in MOODS for t in THINGS] + [f"{g['name']} music" for g in GENRES.values()]
+    text_mean = np.mean([model.embed_text(p) for p in prompts], 0)
+    asked = np.stack([model.embed_text(f"{GENRES[g]['name']} music") for g in GENRES])
     hits = {}
     for name, t in (("as is", asked), ("centred", unit(asked - text_mean))):
         top = np.argsort(-(t @ clap.T), axis=1)[:, :K]

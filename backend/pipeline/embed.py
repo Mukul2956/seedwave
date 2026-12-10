@@ -76,7 +76,7 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
 
-    from app.clap import Clap  # here, so worker processes do not load torch
+    from pipeline.clap import Clap  # here, so worker processes do not load torch
 
     keys = list(MODELS) if args.sample else [MODEL]
     models = {k: Clap(MODELS[k]) for k in keys}

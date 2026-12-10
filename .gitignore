@@ -6,8 +6,9 @@ __pycache__/
 node_modules/
 .next/
 .vercel/
-data/*.log
-data/raw/
-data/sample/
+backend/data/*.log
+backend/data/raw/
+backend/data/sample/
+backend/model/
 *.m4a
 *.mp3

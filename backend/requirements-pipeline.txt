@@ -1,4 +1,10 @@
+# Everything else: running locally, Postgres, building the catalog, tests.
 -r requirements.txt
+uvicorn[standard]
+psycopg[binary,pool]
+pgvector
+torch
+transformers>=5,<6
 requests
 tqdm
 pillow

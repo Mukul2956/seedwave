@@ -14,7 +14,7 @@ import numpy as np
 from app.clap import Clap
 from app.ranking import unit
 from eval.compare_models import contrastive
-from pipeline.embed import MODEL, MODELS
+from pipeline.embed import MODEL
 from pipeline.genres import ALIASES, GENRES
 from pipeline.harvest import DATA
 from pipeline.raw import load_raw
@@ -53,11 +53,11 @@ def main():
     mean, matrix = contrastive(clap, genre, artist, **HEAD)
     sound = unit((clap - mean) @ matrix).astype(np.float32)
 
-    model = Clap(MODELS[MODEL])
+    model = Clap()
     prompts = [f"{m} {t}" for m in MOODS for t in THINGS] + [f"{g['name']} music" for g in GENRES.values()]
-    text_mean = model.embed_text(prompts).mean(0)
+    text_mean = np.mean([model.embed_text(p) for p in prompts], 0)
     (DATA / "aliases.json").write_text(json.dumps(aliases(set(genre.tolist()))), "utf8")
-    np.savez(DATA / "projection.npz", mean=mean, matrix=matrix, text_mean=text_mean, model=MODELS[MODEL])
+    np.savez(DATA / "projection.npz", mean=mean, matrix=matrix, text_mean=text_mean)
 
     xy = spread_out(umap.UMAP(n_neighbors=30, min_dist=0.25, spread=1.4, metric="cosine", random_state=42).fit_transform(sound))
     for r, (x, y) in zip(rows, xy):
@@ -82,7 +82,7 @@ def main():
     at = {g["key"]: i for i, g in enumerate(out["genres"])}
     out["genre"] = [at[r["genre"]] for r in rows]
     (DATA / "map.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), "utf8")
-    public = DATA.parent / "frontend" / "public"
+    public = DATA.parents[1] / "frontend" / "public"
     public.mkdir(exist_ok=True)
     shutil.copy(DATA / "map.json", public / "map.json")
     print(f"{len(rows)} songs, {len(keys)} genres, sound {sound.shape}")

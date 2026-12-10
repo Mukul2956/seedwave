@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+DATA = Path(__file__).resolve().parents[1] / "data"
 FIELDS = ["id", "title", "artist", "lead", "album", "cover", "preview", "link", "genre",
           "year", "color", "peaks", "x", "y"]
 
