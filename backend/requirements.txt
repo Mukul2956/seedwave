@@ -1,8 +1,10 @@
 # What the API needs at run time, kept small because it all ships to the host.
-fastapi
-httpx
-numpy
-av
-onnxruntime
-tokenizers
-python-dotenv
+# Versions are fixed so that a new release can't break a deploy. After changing one,
+# run the tests and check that it has a Linux x86_64 wheel.
+fastapi==0.166.0
+httpx==0.29.0
+numpy==2.4.6
+av==18.1.1
+onnxruntime==1.32.0
+tokenizers==0.23.3
+python-dotenv==1.2.4
