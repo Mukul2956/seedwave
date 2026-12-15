@@ -92,6 +92,7 @@ export default function SearchBox({ library, adding, inputRef, onSong, onVibe, o
         />
         {adding && <button type="button" className="link" onClick={onCancelAdd}>Cancel</button>}
       </label>
+      {adding && !expanded && <p className="hint">Get 10 songs based on both.</p>}
       {expanded && (
         <ul id="results" role="listbox" className="results" onMouseDown={(e) => e.preventDefault()}>
           {rows.map((r, i) => (

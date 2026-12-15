@@ -38,6 +38,13 @@ def test_journey_runs_between_two_seeds(client):
     assert len(ids) == len(set(ids)) == 10 and not {1000, 1040} & set(ids)
 
 
+def test_blend_repeats_nothing_and_keeps_artist_limits(client):
+    tracks = client.post("/playlist", json={"seeds": [1000, 1001]}).json()["tracks"]
+    ids = [t["id"] for t in tracks]
+    assert len(ids) == len(set(ids)) == 10 and not {1000, 1001} & set(ids)
+    assert max(Counter(t["lead"] for t in tracks).values()) <= 2
+
+
 def test_vibe(client):
     r = client.post("/vibe", json={"text": "dark cowbell"}).json()
     assert len(r["tracks"]) == 10 and "x" in r

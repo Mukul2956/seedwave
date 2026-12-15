@@ -2,6 +2,7 @@ import json
 import os
 from collections import OrderedDict
 from contextlib import asynccontextmanager
+from itertools import zip_longest
 from pathlib import Path
 from threading import Lock
 
@@ -31,6 +32,8 @@ class State:
     projection: dict[str, np.ndarray] = {}
     aliases: dict[str, str] = {}
 
+
+LEAN = 1 / 3  # how far a blend moves from each song towards the other
 
 state = State()
 listening = Lock()  # one song at a time
@@ -166,18 +169,17 @@ def playlist(body: PlaylistIn):
     resolved = [resolve(i) for i in ids]
     seeds, vecs = [r[0] for r in resolved], [r[1] for r in resolved]
 
-    def find(languages: list[str]) -> list[dict]:
+    def find(any_language: bool) -> list[dict]:
         if body.mode == "journey" and len(seeds) == 2:
-            return journey(seeds, vecs[0], vecs[1], body.k, languages)
-        hits, cand = state.store.search("sound", unit(np.mean(vecs, 0)), SEARCH, language=languages)
-        return rerank(hits, cand, body.k, body.diversity, seeds)
+            return journey(seeds, vecs[0], vecs[1], body.k, [] if any_language else languages)
+        return blend(seeds, vecs, body.k, body.diversity, any_language)
 
     languages = spoken(seeds)
-    tracks = find([] if body.any_language else languages)
+    tracks = find(body.any_language)
     only = bool(languages) and not body.any_language
     if only and len(tracks) < body.k:  # a language we have too few songs in
         have = {t["id"] for t in tracks}
-        only, tracks = False, tracks + [t for t in find([]) if t["id"] not in have][: body.k - len(tracks)]
+        only, tracks = False, tracks + [t for t in find(True) if t["id"] not in have][: body.k - len(tracks)]
     names = list(dict.fromkeys(NAMES.get(s["language"].rstrip("~"), "") for s in seeds)) if languages else []
     return {"seeds": seeds, "tracks": tracks, "language": {"names": names, "only": only} if all(names) and names else None}
 
@@ -195,6 +197,22 @@ def spoken(seeds: list[dict]) -> list[str]:
         elif s["language"] != code:
             tags.add(code + "~")
     return sorted(tags)
+
+
+def blend(seeds: list[dict], vecs: list[np.ndarray], k: int, diversity: float, any_language: bool) -> list[dict]:
+    """The songs nearest one seed, or an equal share for each of several, in its own language
+    and leaning towards the others.
+
+    Not the point midway between them: for a party song and a hymn, what sits there is neither.
+    """
+    shares: list[list[dict]] = []
+    for i, (seed, vec) in enumerate(zip(seeds, vecs)):
+        others = vecs[:i] + vecs[i + 1 :]
+        point = slerp(vec, unit(np.mean(others, 0)), LEAN).astype(np.float32) if others else vec
+        hits, cand = state.store.search("sound", point, SEARCH, language=[] if any_language else spoken([seed]))
+        n = k // len(seeds) + (i < k % len(seeds))
+        shares.append(rerank(hits, cand, n, diversity, seeds, taken=sum(shares, [])))
+    return [t for turn in zip_longest(*shares) for t in turn if t]
 
 
 def journey(seeds: list[dict], a: np.ndarray, b: np.ndarray, k: int, languages: list[str]) -> list[dict]:

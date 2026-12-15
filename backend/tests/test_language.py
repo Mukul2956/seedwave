@@ -28,6 +28,13 @@ def test_two_seeds_bring_both_languages(client):
         assert languages(r) <= {"hi", "en"} and r["language"]["names"] == ["Hindi", "English"]
 
 
+def test_a_blend_is_shared_out_evenly(client):
+    r = ask(client, seeds=[1022, 1000])
+    assert [t["language"] for t in r["tracks"]] == ["hi", "en"] * 5
+    r = ask(client, seeds=[1022, 1000, 1001], k=10)
+    assert sum(t["language"] == "hi" for t in r["tracks"]) == 4  # the first seed takes the odd one
+
+
 def test_too_few_songs_in_a_language(client):
     r = ask(client, seeds=[1079])
     assert len(r["tracks"]) == 10 and r["language"] == {"names": ["Marathi"], "only": False}

@@ -2,6 +2,7 @@
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -53,13 +54,14 @@ def shortlist(cands: list[dict], seeds: list[dict], n: int) -> list[int]:
 
 
 def rerank(cands: list[dict], vecs: np.ndarray, k: int, diversity: float, seeds: list[dict],
-           pool: int = POOL) -> list[dict]:
-    """Maximal marginal relevance over the closest songs, with limits per artist.
+           pool: int = POOL, taken: Sequence[dict] = ()) -> list[dict]:
+    """Maximal marginal relevance over the closest songs, with limits per artist. `taken` is
+    what the playlist already holds: no repeats of it, and it counts towards the limits.
 
     Both terms are rescaled within the pool: text-to-audio cosines sit far lower than
     audio-to-audio ones, so raw values would let the diversity term swamp vibe searches.
     """
-    keep = shortlist(cands, seeds, pool)
+    keep = shortlist(cands, [*seeds, *taken], pool)
     if not keep:
         return []
     cands, vecs = [cands[i] for i in keep], vecs[keep]
@@ -67,8 +69,8 @@ def rerank(cands: list[dict], vecs: np.ndarray, k: int, diversity: float, seeds:
     sims = _rescale(vecs @ vecs.T)
     lam = 1 - diversity
     chosen: list[int] = []
-    leads: Counter[str] = Counter()
-    credits: Counter[str] = Counter()
+    leads = Counter(norm(t["lead"]) for t in taken)
+    credits = Counter(a for t in taken for a in split_artists(t["artist"]))
     open_ = list(range(len(cands)))
     while open_ and len(chosen) < k:
         crowd = sims[:, chosen].max(1) if chosen else np.zeros(len(cands))

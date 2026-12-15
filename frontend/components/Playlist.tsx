@@ -63,7 +63,7 @@ export default function Playlist(p: Props) {
         <div className="controls">
           {pair && query.kind === "seeds" && (
             <div className="switch" role="group" aria-label="How to combine the two songs">
-              <button aria-pressed={query.mode === "blend"} onClick={() => p.onMode("blend")} title="Songs that sound like both at once">Blend</button>
+              <button aria-pressed={query.mode === "blend"} onClick={() => p.onMode("blend")} title="Half the songs lean towards one, half towards the other">Blend</button>
               <button aria-pressed={query.mode === "journey"} onClick={() => p.onMode("journey")} title="Songs that step from the first to the second">Journey</button>
             </div>
           )}
@@ -87,7 +87,7 @@ export default function Playlist(p: Props) {
           )}
           <div className="actions">
             {query.kind === "seeds" && query.ids.length < 2 && (
-              <button className="text-btn" onClick={p.onAdd}><Plus size={16} /> Mix with another song</button>
+              <button className="text-btn" onClick={p.onAdd}><Plus size={16} /> Combine with another song</button>
             )}
             <CopyButton label="Copy link" text={() => location.href} />
             {result && (
