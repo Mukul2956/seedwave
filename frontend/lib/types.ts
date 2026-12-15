@@ -30,10 +30,14 @@ export type Catalog = {
 
 export type Mode = "blend" | "journey";
 
+/** Songs rated in this playlist, and the list to keep, with a null for each place to fill. */
+export type Thumbs = { liked: number[]; disliked: number[]; keep: (number | null)[] };
+
 /** What the listener asked for. This is what the URL encodes. */
-export type Query =
-  | { kind: "seeds"; ids: number[]; mode: Mode; diversity: number; anyLanguage: boolean }
-  | { kind: "vibe"; text: string; diversity: number };
+export type Query = { diversity: number; thumbs: Thumbs } & (
+  | { kind: "seeds"; ids: number[]; mode: Mode; anyLanguage: boolean }
+  | { kind: "vibe"; text: string }
+);
 
 export type Result = {
   seeds: Song[];

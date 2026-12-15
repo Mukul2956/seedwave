@@ -56,6 +56,8 @@ flowchart LR
 - **Two more clues.** A 30-second clip can be unlike the rest of its song. So each vector also carries how the song's artists usually sound, and the odds that it is a love, sad, party or devotional song, judged from the audio and from its title.
 - **Language.** Whisper says which language each song is sung in, and that is checked against its genre. A playlist stays in its seed's language unless you switch it to any.
 - **Playlists.** The 40 nearest songs are reranked for variety (maximal marginal relevance), with at most two per artist. Two songs can be combined: a blend gives each of them half the list, in its own language and leaning towards the other, and a journey steps from one sound to the other.
+- **Thumbs.** A thumbs down swaps that song for the next best one and leaves the rest alone. A thumbs up keeps the song and moves the search halfway towards it, so the unrated songs change to ones more like it. Nothing is stored: the link carries the ratings.
+- **Shared links.** Each playlist's link has its own preview picture, drawn on request with the covers of its songs.
 - **Text search.** CLAP puts words and sound in the same space. If the text names a genre or a language, the search stays inside it.
 - **The map.** Every point is a song, drawn in WebGL with custom shaders. The playing song's loudness ripples outward from where it sits.
 

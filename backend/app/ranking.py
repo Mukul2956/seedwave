@@ -54,9 +54,10 @@ def shortlist(cands: list[dict], seeds: list[dict], n: int) -> list[int]:
 
 
 def rerank(cands: list[dict], vecs: np.ndarray, k: int, diversity: float, seeds: list[dict],
-           pool: int = POOL, taken: Sequence[dict] = ()) -> list[dict]:
+           pool: int = POOL, taken: Sequence[dict] = (), beside: np.ndarray | None = None) -> list[dict]:
     """Maximal marginal relevance over the closest songs, with limits per artist. `taken` is
     what the playlist already holds: no repeats of it, and it counts towards the limits.
+    `beside` holds the vectors of the songs these join, which variety is measured against too.
 
     Both terms are rescaled within the pool: text-to-audio cosines sit far lower than
     audio-to-audio ones, so raw values would let the diversity term swamp vibe searches.
@@ -66,14 +67,15 @@ def rerank(cands: list[dict], vecs: np.ndarray, k: int, diversity: float, seeds:
         return []
     cands, vecs = [cands[i] for i in keep], vecs[keep]
     rel = _rescale(np.array([c["score"] for c in cands]))
-    sims = _rescale(vecs @ vecs.T)
+    sims = _rescale(vecs @ np.vstack([vecs, *([beside] if beside is not None else [])]).T)
     lam = 1 - diversity
     chosen: list[int] = []
+    joined = list(range(len(cands), sims.shape[1]))
     leads = Counter(norm(t["lead"]) for t in taken)
     credits = Counter(a for t in taken for a in split_artists(t["artist"]))
     open_ = list(range(len(cands)))
     while open_ and len(chosen) < k:
-        crowd = sims[:, chosen].max(1) if chosen else np.zeros(len(cands))
+        crowd = sims[:, chosen + joined].max(1) if chosen or joined else np.zeros(len(cands))
         best = max(open_, key=lambda i: lam * rel[i] - diversity * crowd[i])
         open_.remove(best)
         c = cands[best]

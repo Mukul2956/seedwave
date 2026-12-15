@@ -18,6 +18,20 @@ export const Search = () => <Svg><circle cx="11" cy="11" r="6.5" /><path d="m20 
 export const Close = ({ size = 20 }) => <Svg size={size}><path d="M6 6l12 12M18 6L6 18" /></Svg>;
 export const Plus = ({ size = 20 }) => <Svg size={size}><path d="M12 5v14M5 12h14" /></Svg>;
 export const Out = ({ size = 18 }) => <Svg size={size}><path d="M8 16 17 7M9.5 7H17v7.5" /></Svg>;
+export const Thumb = ({ down = false }) => (
+  <Svg size={18}>
+    <g transform={down ? "rotate(180 12 12)" : undefined}>
+      <path d="M7.500 10.500 11 3.500c1.500 0 2.600 1.100 2.600 2.600V9.500h4.700a2 2 0 0 1 2 2.300l-1.100 6.500a2 2 0 0 1-2 1.700H7.500z" />
+      <path d="M7.500 10.500H4V20h3.500" />
+    </g>
+  </Svg>
+);
+export const YouTube = ({ size = 18 }) => (
+  <Svg size={size}><rect x="2.500" y="5.500" width="19" height="13" rx="3.500" /><path d="m10.300 9.300 4.600 2.700-4.600 2.700z" fill="currentColor" /></Svg>
+);
+export const More = () => (
+  <Svg>{[5, 12, 19].map((x) => <circle key={x} cx={x} cy="12" r="1.300" fill="currentColor" />)}</Svg>
+);
 /** Plant this song as the new seed. */
 export const Sprout = ({ size = 18 }) => (
   <Svg size={size}>

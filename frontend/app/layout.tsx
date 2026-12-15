@@ -6,12 +6,12 @@ import "./globals.css";
 const display = Anybody({ variable: "--font-display", subsets: ["latin"], axes: ["wdth"] });
 const body = Instrument_Sans({ variable: "--font-body", subsets: ["latin", "latin-ext"] });
 
-const description = "Pick one song and get ten that sound like it. Seedwave listens to the music itself.";
+const site = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 
 export const metadata: Metadata = {
+  metadataBase: new URL(site ? `https://${site}` : process.env.NODE_ENV === "production" ? "https://seedwaveapp.vercel.app" : "http://localhost:3000"),
   title: "Seedwave",
-  description,
-  openGraph: { title: "Seedwave", description, type: "website" },
+  description: "Pick one song and get ten that sound like it. Seedwave listens to the music itself.",
 };
 
 export const viewport: Viewport = { themeColor: "#0b0a0f", viewportFit: "cover" };

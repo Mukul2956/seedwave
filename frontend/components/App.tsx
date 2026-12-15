@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, coverUrl, run, setWakingListener, wake } from "@/lib/api";
+import { ApiError, coverUrl, run, setWakingListener, wake, youtubeUrl } from "@/lib/api";
 import { loadLibrary, type Library } from "@/lib/library";
 import { Player } from "@/lib/player";
 import { Sea } from "@/lib/sea";
-import type { Query, Result, Song } from "@/lib/types";
-import { Next, Out, Pause, Play, Prev } from "./icons";
+import type { Query, Result, Song, Thumbs } from "@/lib/types";
+import { Next, Out, Pause, Play, Prev, YouTube } from "./icons";
 import Playlist from "./Playlist";
 import SearchBox from "./SearchBox";
 import Volume from "./Volume";
@@ -15,15 +15,20 @@ import Wordmark from "./Wordmark";
 
 const VIBES = ["dark drift phonk with heavy cowbell", "sad piano on a rainy night", "upbeat bollywood dance", "8-bit video game music"];
 const DEFAULT_DIVERSITY = 0.3;
+const UNRATED: Thumbs = { liked: [], disliked: [], keep: [] };
+const FRESH = { diversity: DEFAULT_DIVERSITY, thumbs: UNRATED };
 
 function readUrl(): Query | null {
   const p = new URLSearchParams(location.search);
   const diversity = Math.min(0.8, Math.max(0, Number(p.get("variety") ?? DEFAULT_DIVERSITY) || 0));
+  const list = (key: string, max: number) =>
+    (p.get(key) ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, max);
+  const thumbs = { liked: list("up", 30), disliked: list("down", 200), keep: list("list", 30) };
   const vibe = p.get("vibe")?.slice(0, 200);
-  if (vibe) return { kind: "vibe", text: vibe, diversity };
-  const ids = (p.get("seed") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 2);
+  if (vibe) return { kind: "vibe", text: vibe, diversity, thumbs };
+  const ids = list("seed", 2);
   if (!ids.length) return null;
-  return { kind: "seeds", ids, mode: p.get("mode") === "journey" ? "journey" : "blend", diversity, anyLanguage: p.has("any") };
+  return { kind: "seeds", ids, thumbs, mode: p.get("mode") === "journey" ? "journey" : "blend", diversity, anyLanguage: p.has("any") };
 }
 
 function toUrl(q: Query | null): string {
@@ -36,6 +41,11 @@ function toUrl(q: Query | null): string {
     if (q.anyLanguage) p.set("any", "language");
   }
   if (q.diversity !== DEFAULT_DIVERSITY) p.set("variety", String(q.diversity));
+  const { liked, disliked, keep } = q.thumbs;
+  if (liked.length) p.set("up", liked.join());
+  if (disliked.length) p.set("down", disliked.join());
+  // Thumbs shape a list step by step, so the link carries the songs it ended up with.
+  if ((liked.length || disliked.length) && keep.length && !keep.includes(null)) p.set("list", keep.join());
   return "/?" + p.toString().replaceAll("%2C", ",");
 }
 
@@ -53,6 +63,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  const [removed, setRemoved] = useState<{ title: string; before: Query } | null>(null);
   const [waking, setWaking] = useState(false);
   const [error, setError] = useState("");
   const [current, setCurrent] = useState<Song | null>(null);
@@ -63,6 +74,7 @@ export default function App() {
   const ask = useCallback((q: Query | null, how: "push" | "replace" | "none" = "push") => {
     setAdding(false);
     setError("");
+    setRemoved(null);
     setQuery((prev) => {
       // A new question clears the old answer; adjusting the same one keeps it on screen.
       const same = prev && q && prev.kind === q.kind &&
@@ -76,7 +88,7 @@ export default function App() {
   }, []);
 
   const plant = useCallback((id: number) => {
-    ask({ kind: "seeds", ids: [id], mode: "blend", diversity: DEFAULT_DIVERSITY, anyLanguage: false });
+    ask({ kind: "seeds", ids: [id], mode: "blend", anyLanguage: false, ...FRESH });
   }, [ask]);
 
   // ------------------------------------------------------------- set up
@@ -122,6 +134,7 @@ export default function App() {
   }, [library, player]);
 
   // ---------------------------------------------------------- answering
+  const swapped = useRef(0);
   useEffect(() => {
     if (!query) {
       setLoading(false);
@@ -135,6 +148,14 @@ export default function App() {
         (r) => {
           setResult(r);
           setLoading(false);
+          if (query.thumbs.liked.length || query.thumbs.disliked.length) {
+            history.replaceState(null, "", toUrl({ ...query, thumbs: { ...query.thumbs, keep: r.tracks.map((s) => s.id) } }));
+          }
+          // The song playing got a thumbs down: move on to the one that took its place.
+          if (player?.playing && query.thumbs.disliked.includes(player.song!.id)) {
+            const next = r.tracks[swapped.current] ?? r.tracks[0];
+            if (next) void player.play(next);
+          }
         },
         (e) => {
           if (ctl.signal.aborted) return;
@@ -153,7 +174,7 @@ export default function App() {
       seaRef.current?.setInset(
         !open ? { top: 0, right: phone ? 0 : -260, bottom: 0 } // clear of the headline
           : phone ? { top: 100, right: 0, bottom: innerHeight * 0.56 }
-          : { top: 60, right: 420, bottom: 90 });
+          : { top: 60, right: 460, bottom: 90 });
     };
     fit();
     addEventListener("resize", fit);
@@ -224,11 +245,41 @@ export default function App() {
   // ------------------------------------------------------------ handlers
   const onSong = (id: number) => {
     if (adding && query?.kind === "seeds") {
-      if (!query.ids.includes(id)) ask({ ...query, ids: [query.ids[0], id], mode: "journey" });
+      if (!query.ids.includes(id)) ask({ ...query, ids: [query.ids[0], id], mode: "journey", thumbs: UNRATED });
       else setAdding(false);
     } else plant(id);
   };
-  const onVibe = (text: string) => ask({ kind: "vibe", text, diversity: DEFAULT_DIVERSITY });
+  const onVibe = (text: string) => ask({ kind: "vibe", text, ...FRESH });
+
+  /** The same thumbs, with liked songs staying where they are and every other place open. */
+  const onlyLiked = (liked: number[]): Thumbs => ({
+    liked, disliked: query?.thumbs.disliked ?? [],
+    keep: result?.tracks.map((s) => (liked.includes(s.id) ? s.id : null)) ?? [],
+  });
+
+  const rate = (song: Song, up: boolean) => {
+    if (!query || !result) return;
+    const { liked, disliked, keep } = query.thumbs;
+    const others = liked.filter((id) => id !== song.id);
+    if (up) {
+      if (disliked.includes(song.id)) return; // already on its way out
+      return ask({ ...query, thumbs: onlyLiked(liked.includes(song.id) ? others : [...liked, song.id]) }, "replace");
+    }
+    const ids = result.tracks.map((s) => s.id);
+    // While an answer is on its way, the list on screen is the old one: build on what was asked for.
+    const base = loading ? keep : ids;
+    if (current?.id === song.id) swapped.current = ids.indexOf(song.id);
+    ask({ ...query, thumbs: {
+      liked: others, disliked: [...disliked, song.id].slice(-200), keep: base.map((id) => (id === song.id ? null : id)),
+    } }, "replace");
+    setRemoved({ title: song.title, before: { ...query, thumbs: { ...query.thumbs, keep: ids } } });
+  };
+
+  useEffect(() => {
+    if (!removed) return;
+    const t = setTimeout(() => setRemoved(null), 7000);
+    return () => clearTimeout(t);
+  }, [removed]);
 
   const d = library?.data;
   return (
@@ -267,12 +318,12 @@ export default function App() {
       {query && (
         <Playlist
           query={query} result={result} stale={loading && !!result} player={player} current={current} playing={playing}
-          onPlay={play} onPlant={plant}
+          onPlay={play} onPlant={plant} onRate={rate}
           onAdd={() => (setAdding(true), inputRef.current?.focus())}
-          onRemoveSeed={(id) => query.kind === "seeds" && ask({ ...query, ids: query.ids.filter((x) => x !== id), mode: "blend" })}
-          onMode={(mode) => query.kind === "seeds" && ask({ ...query, mode }, "replace")}
-          onAnyLanguage={(anyLanguage) => query.kind === "seeds" && ask({ ...query, anyLanguage }, "replace")}
-          onDiversity={(diversity) => ask({ ...query, diversity }, "replace")}
+          onRemoveSeed={(id) => query.kind === "seeds" && ask({ ...query, ids: query.ids.filter((x) => x !== id), mode: "blend", thumbs: UNRATED })}
+          onMode={(mode) => query.kind === "seeds" && ask({ ...query, mode, thumbs: { ...query.thumbs, keep: [] } }, "replace")}
+          onAnyLanguage={(anyLanguage) => query.kind === "seeds" && ask({ ...query, anyLanguage, thumbs: { ...query.thumbs, keep: [] } }, "replace")}
+          onDiversity={(diversity) => ask({ ...query, diversity, thumbs: onlyLiked(query.thumbs.liked) }, "replace")}
           onClose={() => ask(null)}
         />
       )}
@@ -292,12 +343,14 @@ export default function App() {
               {playing ? <Pause size={24} /> : <Play size={24} />}
             </button>
             <button className="icon-btn" onClick={() => skip(1)} aria-label="Next"><Next /></button>
+            <a className="icon-btn" href={youtubeUrl(current)} target="_blank" rel="noreferrer" aria-label="Find on YouTube" title="Find on YouTube"><YouTube /></a>
             <a className="icon-btn" href={current.link} target="_blank" rel="noreferrer" aria-label="Listen on Apple Music" title="Listen on Apple Music"><Out /></a>
           </div>
         </section>
       )}
 
       <div className="notices" role="status">
+        {removed && <p>Removed {removed.title}. <button className="link" onClick={() => ask(removed.before, "replace")}>Undo</button></p>}
         {waking && <p>Starting the music server. This can take a minute.</p>}
         {error && <p className="bad">{error} <button className="link" onClick={() => setError("")}>Dismiss</button></p>}
       </div>

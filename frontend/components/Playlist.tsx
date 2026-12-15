@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { coverUrl } from "@/lib/api";
+import { coverUrl, youtubeUrl } from "@/lib/api";
 import type { Player } from "@/lib/player";
 import type { Mode, Query, Result, Song } from "@/lib/types";
-import { Close, Out, Pause, Play, Plus, Sprout } from "./icons";
+import { Close, More, Out, Pause, Play, Plus, Sprout, Thumb, YouTube } from "./icons";
 import Waveform from "./Waveform";
 
 type Props = {
@@ -16,6 +16,7 @@ type Props = {
   playing: boolean;
   onPlay: (s: Song) => void;
   onPlant: (id: number) => void;
+  onRate: (s: Song, up: boolean) => void;
   onAdd: () => void;
   onRemoveSeed: (id: number) => void;
   onMode: (m: Mode) => void;
@@ -114,9 +115,12 @@ export default function Playlist(p: Props) {
   );
 }
 
-function Track({ query, song, i, live, playing, player, onPlay, onPlant }: Props & { song: Song; i: number; live: boolean }) {
+function Track({ query, song, i, live, playing, player, onPlay, onPlant, onRate }: Props & { song: Song; i: number; live: boolean }) {
+  const [more, setMore] = useState(false); // touch screens have no hover, so a button shows the links
+  const score = query.kind === "seeds" && song.score?.toFixed(2);
+  const liked = query.thumbs.liked.includes(song.id);
   return (
-    <li className={`track ${live ? "live" : ""}`} style={{ "--i": i, "--song": song.color } as React.CSSProperties}>
+    <li className={`track ${live ? "live" : ""} ${more ? "more" : ""}`} style={{ "--i": i, "--song": song.color } as React.CSSProperties}>
       <button className="cover" onClick={() => onPlay(song)}
         aria-label={`${live && playing ? "Pause" : "Play"} ${song.title} by ${song.artist}`}>
         <img src={coverUrl(song.cover, 120)} alt="" loading="lazy" />
@@ -124,17 +128,27 @@ function Track({ query, song, i, live, playing, player, onPlay, onPlant }: Props
       </button>
       <div className="two-line">
         <b>{song.title}</b>
-        <small>{song.artist}</small>
+        <small>{score && <span className="score-inline">{score} · </span>}{song.artist}</small>
       </div>
       <Waveform peaks={song.peaks} player={player} live={live} />
       <span className="score" title="How close it sounds to what you asked for. 1.00 is identical.">
-        {query.kind === "seeds" && song.score?.toFixed(2)}
+        {score}
       </span>
+      <div className="thumbs">
+        <button className="icon-btn" aria-pressed={liked} onClick={() => onRate(song, true)}
+          title={liked ? "Take back your thumbs up" : "More like this"} aria-label={`Thumbs up for ${song.title}`}><Thumb /></button>
+        <button className="icon-btn" aria-pressed={query.thumbs.disliked.includes(song.id)} onClick={() => onRate(song, false)}
+          title="Swap this song for another" aria-label={`Thumbs down for ${song.title}`}><Thumb down /></button>
+        <button className="icon-btn more-btn" aria-expanded={more} onClick={() => setMore(!more)}
+          aria-label={`Links for ${song.title}`}><More /></button>
+      </div>
       <div className="track-actions">
         <button className="icon-btn" onClick={() => onPlant(song.id)} title="Start a new playlist from this song"
-          aria-label={`Start a new playlist from ${song.title}`}><Sprout /></button>
+          aria-label={`Start a new playlist from ${song.title}`}><Sprout /><span>New playlist</span></button>
+        <a className="icon-btn" href={youtubeUrl(song)} target="_blank" rel="noreferrer" title="Find on YouTube"
+          aria-label={`Find ${song.title} on YouTube`}><YouTube /><span>YouTube</span></a>
         <a className="icon-btn" href={song.link} target="_blank" rel="noreferrer" title="Listen on Apple Music"
-          aria-label={`Listen to ${song.title} on Apple Music`}><Out /></a>
+          aria-label={`Listen to ${song.title} on Apple Music`}><Out /><span>Apple Music</span></a>
       </div>
     </li>
   );
